@@ -35,11 +35,19 @@ const routes = [
   { path: '/xgboost', redirect: '/gbdt' },
   { path: '/lightgbm', redirect: '/gbdt' },
   {
-    path: '/rag',
-    name: 'rag',
-    component: () => import('@/views/RagView.vue'),
-    meta: { title: '财报问答', icon: 'ChatDotRound' },
+    path: '/assistant',
+    name: 'assistant',
+    component: () => import('@/views/AgentView.vue'),
+    meta: { title: '量化助手', icon: 'ChatDotRound' },
   },
+  {
+    path: '/smart-report',
+    name: 'smart-report',
+    component: () => import('@/views/SmartReportView.vue'),
+    meta: { title: '智能研报', icon: 'Document' },
+  },
+  { path: '/rag', redirect: '/smart-report' },
+
   {
     path: '/crawl',
     name: 'crawl',

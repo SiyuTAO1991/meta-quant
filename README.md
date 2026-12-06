@@ -16,7 +16,7 @@
 | 采集任务 | Tushare / AkShare 日线、财务、宏观、新闻、研报、日历等数据入库 |
 | 数据 API | 行情、财务、宏观、新闻、研报、日历等查询接口（后端保留，前端暂未开放页面） |
 
-前端当前展示 **策略回测**、**缠论回测**、**采集任务** 三个页面。
+前端当前展示 **策略回测**、**缠论回测**、**因子库**、**多因子打分**、**GBDT预测**、**量化助手**、**智能研报**、**采集任务** 等页面。量化助手由根目录独立服务 `nanobot-agent` 提供。
 
 ## 目录结构
 
@@ -37,8 +37,13 @@ meta-quant/
 │   ├── sql/schema.sql       # 含回测相关表
 │   ├── requirements.txt
 │   └── .env.example
+├── nanobot-agent/                   # 独立量化助手服务，nanobot-ai==0.4.2
+│   ├── app/                         # FastAPI + Nanobot SDK
+│   ├── home/config.json
+│   └── workspace/                   # AGENTS.md / skills / reports
 └── frontend/
     ├── src/views/BacktestView.vue   # 策略回测
+    ├── src/views/AgentView.vue      # 量化助手
     ├── src/views/CrawlView.vue      # 采集任务
     ├── src/api/
     └── package.json
@@ -78,9 +83,24 @@ npm install
 npm run dev
 ```
 
+### 4. 启动量化助手
+
+```bash
+cd nanobot-agent
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python -m app
+```
+
+- 助手服务: http://127.0.0.1:8010
+- 健康检查: http://127.0.0.1:8010/agent/health
+- 默认读取 `backend/.env` 中的 DeepSeek 配置
+- 助手不连接 MySQL，查数全部走 backend `/quant/*`
+
 - 前端: http://127.0.0.1:5173
 - 默认进入 **策略回测** 页
-- 开发环境已代理 `/quant`、`/health` 到后端
+- 开发环境已代理 `/quant`、`/health` 到后端，`/agent` 到量化助手
 
 ## 内置策略
 

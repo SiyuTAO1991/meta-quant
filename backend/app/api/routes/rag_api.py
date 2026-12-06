@@ -7,6 +7,7 @@ from app.schemas.common import (
     RagAskRequest,
     RagDocDetailRequest,
     RagDocListRequest,
+    RagSearchRequest,
 )
 from app.services import rag_service
 
@@ -70,6 +71,22 @@ def rag_docs_delete(body: RagDocDetailRequest):
         return ApiResponse(data=rag_service.delete_document(body.doc_id))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/rag/search", response_model=ApiResponse)
+def rag_search(body: RagSearchRequest):
+    try:
+        data = rag_service.search_reports(
+            question=body.question,
+            stock_code=body.stock_code,
+            doc_id=body.doc_id,
+            top_k=body.top_k,
+        )
+        return ApiResponse(data=data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

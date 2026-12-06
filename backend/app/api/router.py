@@ -7,6 +7,7 @@ from app.api.routes import (
     catalyst,
     chan,
     crawl,
+    db_api,
     factor,
     feature_engineering,
     finance,
@@ -16,6 +17,7 @@ from app.api.routes import (
     news,
     rag_api,
     report,
+    smart_report_api,
     stock,
     xgboost_api,
 )
@@ -32,6 +34,7 @@ for module in (
     calendar,
     catalyst,
     crawl,
+    db_api,
     backtest,
     chan,
     factor,
@@ -40,6 +43,7 @@ for module in (
     xgboost_api,
     lightgbm_api,
     rag_api,
+    smart_report_api,
 ):
     for route in module.router.routes:
         api_router.routes.append(route)

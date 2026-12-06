@@ -84,7 +84,23 @@ export const api = {
     }),
   ragAsk: (body) => http.post('/quant/rag/ask', body, { timeout: 180000 }),
 
+  smartReportMeta: () => http.post('/quant/smart-report/meta', {}),
+  smartReportGenerate: (body) => http.post('/quant/smart-report/generate', body, { timeout: 60000 }),
+  smartReportTask: (body) => http.post('/quant/smart-report/task', body, { timeout: 60000 }),
+  smartReportList: (body) => http.post('/quant/smart-report/list', body || {}),
+
   health: () => http.get('/health'),
+
+  agentHealth: () => http.get('/agent/health'),
+  agentMeta: () => http.post('/agent/meta', {}),
+  agentSessionList: () => http.post('/agent/sessions/list', {}),
+  agentSessionCreate: () => http.post('/agent/sessions/create', {}),
+  agentSessionHistory: (body) => http.post('/agent/sessions/history', body),
+  agentSessionDelete: (body) => http.post('/agent/sessions/delete', body),
+  agentChatStop: (body) => http.post('/agent/chat/stop', body),
+  agentPendingList: (body) => http.post('/agent/pending/list', body),
+  agentConfirm: (body) => http.post('/agent/confirm', body),
+  agentReports: () => http.post('/agent/reports', {}),
 }
 
 export default http

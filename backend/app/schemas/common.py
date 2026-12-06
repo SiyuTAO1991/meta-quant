@@ -319,6 +319,35 @@ class RagAskRequest(BaseModel):
     top_k: int | None = Field(None, ge=1, le=20)
 
 
+class RagSearchRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=2000)
+    stock_code: str = Field("", description="按股票检索已就绪财报")
+    doc_id: int | None = Field(None, ge=1, description="限定某一文档")
+    top_k: int | None = Field(None, ge=1, le=20)
+
+
+class DbQueryRequest(BaseModel):
+    sql: str = Field(..., min_length=6, max_length=4000, description="只读 SELECT")
+    limit: int = Field(50, ge=1, le=200)
+
+
+class SmartReportGenerateRequest(BaseModel):
+    stock_code: str = Field(..., min_length=1, description="如 600519.SH")
+    stock_name: str = Field("", description="股票名称，可选")
+    scene: str = Field("stock_deep", description="stock_deep/quarterly")
+    doc_id: int | None = Field(None, ge=1, description="可选，限定某一财报文档")
+
+
+class SmartReportTaskRequest(BaseModel):
+    task_id: int = Field(..., ge=1)
+
+
+class SmartReportListRequest(BaseModel):
+    stock_code: str = Field("", description="可选筛选")
+    page: int = Field(1, ge=1)
+    size: int = Field(20, ge=1, le=100)
+
+
 def serialize_row(row: dict) -> dict:
     """将 Decimal/datetime 转为可 JSON 序列化类型。"""
     out = {}

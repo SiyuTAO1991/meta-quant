@@ -64,7 +64,25 @@
       destroy-on-close
     >
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px">
-        <el-form-item label="采集日期" prop="range">
+        <template v-if="isFinancial">
+          <el-form-item label="报告年份" prop="reportYear">
+            <el-select v-model="form.reportYear" placeholder="请选择年份" style="width: 100%">
+              <el-option v-for="y in yearOptions" :key="y" :label="`${y} 年`" :value="y" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="报告期" prop="reportPeriod">
+            <el-select v-model="form.reportPeriod" placeholder="请选择报告期" style="width: 100%">
+              <el-option
+                v-for="p in periodOptions"
+                :key="p.value"
+                :label="p.label"
+                :value="p.value"
+              />
+            </el-select>
+            <div class="form-tip">财务数据仅按报告期采集，例如 2024 年三季报对应 2024-09-30</div>
+          </el-form-item>
+        </template>
+        <el-form-item v-else label="采集日期" prop="range">
           <el-date-picker
             v-model="form.range"
             type="daterange"
@@ -81,7 +99,13 @@
             :rows="3"
             placeholder="多个代码用逗号分隔，如 600519.SH,000001.SZ；日线留空=按交易日采集全市场 A 股"
           />
-          <div class="form-tip">不填则采集 A 股全市场（约五千只，耗时较长）；填写则仅采集指定股票</div>
+          <div class="form-tip">
+            {{
+              isFinancial
+                ? '不填则按所选报告期采集 A 股全市场；填写则仅采集指定股票'
+                : '不填则采集 A 股全市场（约五千只，耗时较长）；填写则仅采集指定股票'
+            }}
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -109,16 +133,47 @@ const formRef = ref()
 const polling = ref(false)
 let pollTimer = null
 
+const periodOptions = [
+  { value: '0331', label: '一季报（03-31）' },
+  { value: '0630', label: '半年报（06-30）' },
+  { value: '0930', label: '三季报（09-30）' },
+  { value: '1231', label: '年报（12-31）' },
+]
+
+function defaultReportSelection() {
+  const now = dayjs()
+  const month = now.month() + 1
+  // 默认取最近一个大概率已披露的报告期
+  if (month <= 4) return { year: now.year() - 1, period: '0930' }
+  if (month <= 8) return { year: now.year(), period: '0331' }
+  if (month <= 10) return { year: now.year(), period: '0630' }
+  return { year: now.year(), period: '0930' }
+}
+
+const defaultReport = defaultReportSelection()
+const yearOptions = Array.from({ length: 9 }, (_, i) => dayjs().year() - i)
+
 const form = reactive({
   range: [dayjs().subtract(30, 'day').format('YYYYMMDD'), dayjs().format('YYYYMMDD')],
+  reportYear: defaultReport.year,
+  reportPeriod: defaultReport.period,
   tsCodes: '',
 })
 
 const needStock = computed(() => currentTask.value?.need_stock !== false)
+const isFinancial = computed(() => currentTask.value?.task_id === 'financial')
 
-const formRules = {
-  range: [{ required: true, message: '请选择采集日期', trigger: 'change' }],
-}
+const formRules = computed(() => {
+  if (isFinancial.value) {
+    return {
+      reportYear: [{ required: true, message: '请选择报告年份', trigger: 'change' }],
+      reportPeriod: [{ required: true, message: '请选择报告期', trigger: 'change' }],
+    }
+  }
+  return {
+    range: [{ required: true, message: '请选择采集日期', trigger: 'change' }],
+  }
+})
 
 async function loadTasks() {
   loadingTasks.value = true
@@ -173,6 +228,9 @@ function stopPolling() {
 function openTrigger(row) {
   currentTask.value = row
   form.range = [dayjs().subtract(30, 'day').format('YYYYMMDD'), dayjs().format('YYYYMMDD')]
+  const picked = defaultReportSelection()
+  form.reportYear = picked.year
+  form.reportPeriod = picked.period
   form.tsCodes = ''
   dialogVisible.value = true
 }
@@ -185,10 +243,23 @@ async function submitTrigger() {
     return
   }
 
-  const [start, end] = form.range || []
-  if (!start || !end) {
-    ElMessage.warning('请选择采集日期')
-    return
+  let start = ''
+  let end = ''
+  if (isFinancial.value) {
+    if (!form.reportYear || !form.reportPeriod) {
+      ElMessage.warning('请选择年份和报告期')
+      return
+    }
+    start = `${form.reportYear}${form.reportPeriod}`
+    end = start
+  } else {
+    const range = form.range || []
+    start = range[0]
+    end = range[1]
+    if (!start || !end) {
+      ElMessage.warning('请选择采集日期')
+      return
+    }
   }
 
   triggering.value = currentTask.value.task_id
@@ -199,6 +270,10 @@ async function submitTrigger() {
       start_date: start,
       end_date: end,
     })
+    if (data?.ok === false) {
+      ElMessage.error(data?.message || '触发失败')
+      return
+    }
     ElMessage.success(data?.message || '任务已提交后台执行')
     dialogVisible.value = false
     await loadLogs()

@@ -272,23 +272,176 @@ def delete_document(doc_id: int) -> dict[str, Any]:
     return {"ok": True, "id": doc_id}
 
 
-def ask_document(doc_id: int, question: str, top_k: int | None = None) -> dict[str, Any]:
+def _stock_code_variants(stock_code: str) -> list[str]:
+    code = (stock_code or "").strip().upper()
+    if not code:
+        return []
+    out = [code]
+    symbol = code.split(".")[0]
+    if symbol and symbol not in out:
+        out.append(symbol)
+    if "." not in code and code.isdigit():
+        if code.startswith(("5", "6", "9")):
+            out.append(f"{code}.SH")
+        elif code.startswith(("0", "1", "2", "3")):
+            out.append(f"{code}.SZ")
+    # 去重保序
+    seen: set[str] = set()
+    uniq: list[str] = []
+    for c in out:
+        if c and c not in seen:
+            seen.add(c)
+            uniq.append(c)
+    return uniq
+
+
+def list_ready_documents(
+    stock_code: str = "",
+    doc_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """列出可用于检索的就绪文档。"""
+    _ensure_table()
+    if doc_id:
+        doc = get_document(doc_id)
+        if doc.get("status") != "ready":
+            raise ValueError(f"文档尚未就绪，当前状态: {doc.get('status')}")
+        return [doc]
+
+    codes = _stock_code_variants(stock_code)
+    if not codes:
+        return []
+    placeholders = ",".join(["%s"] * len(codes))
+    rows = execute_query(
+        f"""
+        SELECT id, stock_code, stock_name, report_type, report_period, title,
+               file_name, file_path, file_size, file_hash, status, chunk_count,
+               page_count, vector_dir, error_msg, created_at, updated_at
+        FROM trade_rag_document
+        WHERE status='ready' AND stock_code IN ({placeholders})
+        ORDER BY id DESC
+        """,
+        tuple(codes),
+    )
+    return [serialize_row(r) for r in rows]
+
+
+def retrieve_context(
+    query: str,
+    *,
+    stock_code: str = "",
+    doc_id: int | None = None,
+    top_k: int | None = None,
+) -> dict[str, Any]:
+    """
+    按文档或股票检索 FAISS 上下文，供问答与智能研报共用。
+
+    Returns:
+        context, sources, docs(used)
+    """
     s = get_settings()
+    q = (query or "").strip()
+    if not q:
+        return {"context": "", "sources": [], "docs": []}
+
+    ready_docs = list_ready_documents(stock_code=stock_code, doc_id=doc_id)
+    if not ready_docs:
+        return {"context": "", "sources": [], "docs": []}
+
+    k = int(top_k or s.rag_top_k or 10)
+    k = max(1, min(k, 20))
+    # 多文档时每个文档取一部分，再截断到 top_k
+    per_doc = max(2, k // max(1, len(ready_docs)))
+    scored: list[tuple[float, Any, dict, dict]] = []
+    for doc in ready_docs:
+        vector_dir = doc.get("vector_dir")
+        if not vector_dir or not os.path.isdir(vector_dir):
+            continue
+        try:
+            knowledge = load_faiss(vector_dir)
+            pairs = knowledge.similarity_search_with_score(q, k=per_doc)
+        except Exception as e:
+            logger.warning(f"rag retrieve skip doc_id={doc.get('id')}: {e}")
+            continue
+        page_info = getattr(knowledge, "page_info", {}) or {}
+        for d, score in pairs:
+            scored.append((float(score), d, doc, page_info))
+
+    # FAISS L2：分数越小越相似
+    scored.sort(key=lambda x: x[0])
+    scored = scored[:k]
+
+    sources: list[dict[str, Any]] = []
+    parts: list[str] = []
+    seen: set[tuple] = set()
+    used_docs: dict[int, dict] = {}
+    for _score, d, doc, page_info in scored:
+        text = (d.page_content or "").strip()
+        if not text:
+            continue
+        page = page_info.get(text) or page_info.get(d.page_content) or "未知"
+        snippet = text[:180] + ("..." if len(text) > 180 else "")
+        key = (doc.get("id"), page, snippet[:40])
+        if key in seen:
+            continue
+        seen.add(key)
+        used_docs[int(doc["id"])] = {
+            "id": doc["id"],
+            "stock_code": doc.get("stock_code"),
+            "stock_name": doc.get("stock_name"),
+            "title": doc.get("title"),
+            "report_period": doc.get("report_period"),
+        }
+        parts.append(f"[文档:{doc.get('title')} 第{page}页]\n{text}")
+        sources.append(
+            {
+                "page": page,
+                "snippet": snippet,
+                "doc_id": doc.get("id"),
+                "doc_title": doc.get("title"),
+            }
+        )
+
+    return {
+        "context": "\n\n---\n\n".join(parts),
+        "sources": sources,
+        "docs": list(used_docs.values()),
+    }
+
+
+def search_reports(
+    question: str,
+    stock_code: str = "",
+    doc_id: int | None = None,
+    top_k: int | None = None,
+) -> dict[str, Any]:
+    """检索财报片段与页码，不调用 LLM。"""
+    q = (question or "").strip()
+    if not q:
+        raise ValueError("请输入问题")
+    if not doc_id and not (stock_code or "").strip():
+        raise ValueError("请提供 stock_code 或 doc_id")
+    retrieved = retrieve_context(q, stock_code=stock_code, doc_id=doc_id, top_k=top_k)
+    return {
+        "question": q,
+        "stock_code": (stock_code or "").strip().upper(),
+        "doc_id": doc_id,
+        "top_k": top_k,
+        "context": retrieved.get("context") or "",
+        "sources": retrieved.get("sources") or [],
+        "docs": retrieved.get("docs") or [],
+    }
+
+
+def ask_document(doc_id: int, question: str, top_k: int | None = None) -> dict[str, Any]:
     q = (question or "").strip()
     if not q:
         raise ValueError("请输入问题")
     doc = get_document(doc_id)
     if doc.get("status") != "ready":
         raise ValueError(f"文档尚未就绪，当前状态: {doc.get('status')}")
-    vector_dir = doc.get("vector_dir")
-    if not vector_dir or not os.path.isdir(vector_dir):
-        raise ValueError("向量索引不存在，请重新上传建索")
 
-    k = int(top_k or s.rag_top_k or 10)
-    k = max(1, min(k, 20))
-    knowledge = load_faiss(vector_dir)
-    docs = knowledge.similarity_search(q, k=k)
-    if not docs:
+    retrieved = retrieve_context(q, doc_id=doc_id, top_k=top_k)
+    if not retrieved["context"]:
         return {
             "answer": "未能从该财报中检索到相关内容。",
             "sources": [],
@@ -299,33 +452,16 @@ def ask_document(doc_id: int, question: str, top_k: int | None = None) -> dict[s
             },
         }
 
-    context = "\n\n".join(d.page_content for d in docs)
     prompt = (
         f"根据以下财报上下文回答问题。若上下文没有答案，请明确说明。\n\n"
-        f"【上下文】\n{context}\n\n"
+        f"【上下文】\n{retrieved['context']}\n\n"
         f"【问题】\n{q}"
     )
     answer = chat_answer(prompt)
-
-    page_info = getattr(knowledge, "page_info", {}) or {}
-    sources = []
-    seen_pages = set()
-    for d in docs:
-        text = (d.page_content or "").strip()
-        page = page_info.get(text) or page_info.get(d.page_content) or "未知"
-        snippet = text[:180] + ("..." if len(text) > 180 else "")
-        item = {"page": page, "snippet": snippet}
-        # 同页去重展示，但仍保留不同片段
-        key = (page, snippet[:40])
-        if key in seen_pages:
-            continue
-        seen_pages.add(key)
-        sources.append(item)
-
     return {
         "answer": answer,
-        "sources": sources,
-        "top_k": k,
+        "sources": retrieved["sources"],
+        "top_k": top_k,
         "doc": {
             "id": doc["id"],
             "stock_code": doc["stock_code"],

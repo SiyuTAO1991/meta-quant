@@ -22,3 +22,9 @@ dist/
 *.sqlite3
 outputs/
 backend/data/rag/
+nanobot-agent/.venv/
+nanobot-agent/home/sessions/
+nanobot-agent/workspace/reports/*.md
+nanobot-agent/workspace/.nanobot/
+nanobot-agent/workspace/memory/history.jsonl
+nanobot-agent/workspace/memory/.cursor

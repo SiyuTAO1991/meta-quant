@@ -23,7 +23,7 @@ TASK_DEFS = [
         "task_id": "financial",
         "name": "财务数据采集",
         "cron": "0 20 * * 6",
-        "description": "AkShare 财务指标采集",
+        "description": "按报告期采集全市场财务（留空代码=东财全市场）",
         "need_stock": True,
     },
     {
@@ -116,6 +116,17 @@ def _finish_log(log_id: int, status: str, message: str, rows_affected: int = 0):
     )
 
 
+def _progress_log(log_id: int, message: str, rows_affected: int = 0):
+    execute_update(
+        """
+        UPDATE trade_crawl_task_log
+        SET message=%s, rows_affected=%s
+        WHERE id=%s AND status='running'
+        """,
+        (message[:2000], rows_affected, log_id),
+    )
+
+
 def _list_stocks_from_db() -> list[str]:
     """库内已有日线的股票代码。"""
     try:
@@ -193,7 +204,15 @@ def trigger_task(
 
     start = _normalize_ymd(start_date)
     end = _normalize_ymd(end_date) or datetime.now().strftime("%Y%m%d")
-    if not start:
+    if task_id == "financial":
+        from app.collectors.financial import normalize_report_period
+
+        try:
+            start = normalize_report_period(start_date or end_date)
+        except ValueError as e:
+            return {"ok": False, "message": str(e)}
+        end = start
+    elif not start:
         return {"ok": False, "message": "请选择采集日期"}
 
     from app.collectors import (
@@ -207,8 +226,9 @@ def trigger_task(
 
     need_stock = bool(task.get("need_stock", True))
     empty_codes = not ts_codes.strip()
-    # 日线留空代码：后台按交易日全市场采集，不在请求线程解析五千多只股票
+    # 日线/财务留空代码：后台按交易日或报告期全市场采集
     daily_market = task_id == "daily_bar" and empty_codes
+    financial_market = task_id == "financial" and empty_codes
 
     # 清理同任务遗留的 running 日志，避免前端看到卡住记录
     _cleanup_stale_running_logs(task_id=task_id)
@@ -220,6 +240,14 @@ def trigger_task(
             if daily_market:
                 stock_scope = "stocks=all(market_by_date)"
                 result = run_daily_crawl(start_date=start, end_date=end, market=True)
+            elif financial_market:
+                stock_scope = "stocks=all(market_by_period)"
+                result = run_financial_crawl(
+                    start_date=start,
+                    end_date=end,
+                    market=True,
+                    on_progress=lambda msg, rows: _progress_log(log_id, msg, rows),
+                )
             elif need_stock:
                 # 日线指定代码 / 财务 / 研报：留空则 Tushare 全市场列表
                 stocks = _resolve_stocks(ts_codes, prefer_market=True)
@@ -235,7 +263,8 @@ def trigger_task(
                         stocks,
                         start_date=start,
                         end_date=end,
-                        skip_existing_in_range=empty_codes,
+                        market=False,
+                        on_progress=lambda msg, rows: _progress_log(log_id, msg, rows),
                     ),
                     "report": lambda: run_report_crawl(stocks, start_date=start, end_date=end),
                 }
@@ -334,8 +363,19 @@ def query_task_logs(task_id: str = "", start_date: str = "", page: int = 1, size
 
 def retry_task(log_id: int) -> dict:
     rows = execute_query(
-        "SELECT task_id FROM trade_crawl_task_log WHERE id = %s LIMIT 1", (log_id,)
+        "SELECT task_id, message FROM trade_crawl_task_log WHERE id = %s LIMIT 1",
+        (log_id,),
     )
     if not rows:
         return {"ok": False, "message": f"日志不存在: {log_id}"}
-    return trigger_task(rows[0]["task_id"])
+    task_id = rows[0]["task_id"]
+    if task_id == "financial":
+        import re
+
+        msg = rows[0].get("message") or ""
+        m = re.search(r"period=(\d{8})", msg)
+        if not m:
+            return {"ok": False, "message": "财务任务请重新选择年份和报告期后触发"}
+        period = m.group(1)
+        return trigger_task(task_id, start_date=period, end_date=period)
+    return trigger_task(task_id)

@@ -247,3 +247,47 @@ CREATE TABLE IF NOT EXISTS trade_factor_eval_result (
     KEY idx_factor_eval_result_code (factor_code),
     KEY idx_factor_eval_result_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='因子评价结果';
+
+CREATE TABLE IF NOT EXISTS trade_rag_document (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    stock_code VARCHAR(20) NOT NULL,
+    stock_name VARCHAR(100) DEFAULT '',
+    report_type VARCHAR(20) DEFAULT 'annual' COMMENT 'annual/semi/quarter/other',
+    report_period VARCHAR(20) DEFAULT '' COMMENT '如 2025',
+    title VARCHAR(255) DEFAULT '',
+    file_name VARCHAR(255) NOT NULL,
+    file_path VARCHAR(500) NOT NULL,
+    file_hash VARCHAR(64) DEFAULT '',
+    file_size BIGINT DEFAULT 0,
+    status VARCHAR(20) NOT NULL DEFAULT 'uploaded'
+        COMMENT 'uploaded/indexing/ready/failed',
+    chunk_count INT DEFAULT 0,
+    page_count INT DEFAULT 0,
+    vector_dir VARCHAR(500) DEFAULT '',
+    error_msg VARCHAR(1000) DEFAULT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_rag_doc_code (stock_code),
+    KEY idx_rag_doc_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='财报RAG文档';
+
+CREATE TABLE IF NOT EXISTS trade_smart_report (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    stock_code VARCHAR(20) NOT NULL,
+    stock_name VARCHAR(100) DEFAULT '',
+    scene VARCHAR(32) NOT NULL DEFAULT 'stock_deep',
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        COMMENT 'pending/running/success/failed',
+    progress_json JSON NULL,
+    steps_json JSON NULL,
+    report_md LONGTEXT NULL,
+    model VARCHAR(64) DEFAULT '',
+    data_sources VARCHAR(255) DEFAULT '',
+    doc_ids VARCHAR(255) DEFAULT '',
+    error_msg VARCHAR(1000) DEFAULT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_smart_report_code (stock_code),
+    KEY idx_smart_report_status (status),
+    KEY idx_smart_report_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='智能研报任务';

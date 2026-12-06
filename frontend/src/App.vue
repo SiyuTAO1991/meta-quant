@@ -22,6 +22,9 @@
           <el-tag :type="healthOk ? 'success' : 'danger'" effect="plain" size="small">
             API {{ healthOk ? '正常' : '异常' }}
           </el-tag>
+          <el-tag :type="agentOk ? 'success' : 'danger'" effect="plain" size="small">
+            助手 {{ agentOk ? '正常' : '异常' }}
+          </el-tag>
         </div>
       </el-header>
       <el-main class="main">
@@ -39,6 +42,7 @@ import { api } from '@/api'
 const route = useRoute()
 const router = useRouter()
 const healthOk = ref(false)
+const agentOk = ref(false)
 
 const menus = computed(() =>
   router.getRoutes().filter((r) => r.meta?.title && r.path !== '/'),
@@ -50,6 +54,12 @@ onMounted(async () => {
     healthOk.value = h?.status === 'up'
   } catch {
     healthOk.value = false
+  }
+  try {
+    const a = await api.agentHealth()
+    agentOk.value = a?.status === 'up' || a?.status === 'degraded'
+  } catch {
+    agentOk.value = false
   }
 })
 </script>
@@ -117,6 +127,12 @@ onMounted(async () => {
 .header-title {
   font-size: 18px;
   font-weight: 600;
+}
+
+.header-right {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 .main {
