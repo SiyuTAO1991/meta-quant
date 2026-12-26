@@ -17,6 +17,7 @@ from app.api.routes import (
     news,
     rag_api,
     report,
+    rl_api,
     smart_report_api,
     stock,
     xgboost_api,
@@ -44,6 +45,7 @@ for module in (
     lightgbm_api,
     rag_api,
     smart_report_api,
+    rl_api,
 ):
     for route in module.router.routes:
         api_router.routes.append(route)

@@ -16,7 +16,7 @@
 | 采集任务 | Tushare / AkShare 日线、财务、宏观、新闻、研报、日历等数据入库 |
 | 数据 API | 行情、财务、宏观、新闻、研报、日历等查询接口（后端保留，前端暂未开放页面） |
 
-前端当前展示 **策略回测**、**缠论回测**、**因子库**、**多因子打分**、**GBDT预测**、**量化助手**、**智能研报**、**采集任务** 等页面。量化助手由根目录独立服务 `nanobot-agent` 提供。
+前端当前展示 **策略回测**、**缠论回测**、**因子库**、**多因子打分**、**GBDT预测**、**RL交易**、**量化助手**、**智能研报**、**采集任务** 等页面。量化助手由根目录独立服务 `nanobot-agent` 提供；RL 交易含 Gymnasium 环境验证、DQN 择时训练/回测、TWAP/VWAP/PPO 智能拆单。
 
 ## 目录结构
 
@@ -43,6 +43,7 @@ meta-quant/
 │   └── workspace/                   # AGENTS.md / skills / reports
 └── frontend/
     ├── src/views/BacktestView.vue   # 策略回测
+    ├── src/views/RlView.vue         # RL 交易（DQN/PPO）
     ├── src/views/AgentView.vue      # 量化助手
     ├── src/views/CrawlView.vue      # 采集任务
     ├── src/api/

@@ -35,6 +35,12 @@ const routes = [
   { path: '/xgboost', redirect: '/gbdt' },
   { path: '/lightgbm', redirect: '/gbdt' },
   {
+    path: '/rl',
+    name: 'rl',
+    component: () => import('@/views/RlView.vue'),
+    meta: { title: 'RL交易', icon: 'Opportunity' },
+  },
+  {
     path: '/assistant',
     name: 'assistant',
     component: () => import('@/views/AgentView.vue'),

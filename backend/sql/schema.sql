@@ -291,3 +291,24 @@ CREATE TABLE IF NOT EXISTS trade_smart_report (
     KEY idx_smart_report_status (status),
     KEY idx_smart_report_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='智能研报任务';
+
+CREATE TABLE IF NOT EXISTS trade_rl_job (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    job_id VARCHAR(64) NOT NULL,
+    job_type VARCHAR(32) NOT NULL COMMENT 'env_smoke/dqn_train/dqn_backtest/ppo_train/exec_compare',
+    stock_code VARCHAR(32) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    progress INT NOT NULL DEFAULT 0,
+    message VARCHAR(1000) DEFAULT '',
+    params_json JSON,
+    metrics_json JSON,
+    result_json JSON,
+    model_path VARCHAR(500) DEFAULT '',
+    error_msg TEXT,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    finish_time DATETIME NULL,
+    UNIQUE KEY uk_rl_job_id (job_id),
+    KEY idx_rl_job_type (job_type),
+    KEY idx_rl_job_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='RL训练与评估任务';

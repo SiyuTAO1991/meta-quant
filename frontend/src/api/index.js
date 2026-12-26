@@ -91,6 +91,15 @@ export const api = {
 
   health: () => http.get('/health'),
 
+  rlMeta: () => http.post('/quant/rl/meta', {}),
+  rlEnvSmoke: (body) => http.post('/quant/rl/env/smoke', body, { timeout: 180000 }),
+  rlDqnTrain: (body) => http.post('/quant/rl/dqn/train', body, { timeout: 60000 }),
+  rlDqnBacktest: (body) => http.post('/quant/rl/dqn/backtest', body, { timeout: 300000 }),
+  rlExecCompare: (body) => http.post('/quant/rl/execution/compare', body, { timeout: 60000 }),
+  rlJobs: (body) => http.post('/quant/rl/jobs', body || {}),
+  rlJobDetail: (body) => http.post('/quant/rl/jobs/detail', body),
+  rlModels: (body) => http.post('/quant/rl/models', body || {}),
+
   agentHealth: () => http.get('/agent/health'),
   agentMeta: () => http.post('/agent/meta', {}),
   agentSessionList: () => http.post('/agent/sessions/list', {}),

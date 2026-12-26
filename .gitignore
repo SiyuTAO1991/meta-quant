@@ -22,6 +22,7 @@ dist/
 *.sqlite3
 outputs/
 backend/data/rag/
+backend/models/rl/
 nanobot-agent/.venv/
 nanobot-agent/home/sessions/
 nanobot-agent/workspace/reports/*.md

@@ -348,6 +348,75 @@ class SmartReportListRequest(BaseModel):
     size: int = Field(20, ge=1, le=100)
 
 
+# ---------- RL 交易 ----------
+class RlEnvSmokeRequest(BaseModel):
+    stock_code: str = Field("000001.SZ")
+    start_date: str = Field("2026-01-01")
+    end_date: str = Field("2026-12-31")
+    lookback: int = Field(5, ge=1, le=60)
+    norm_window: int = Field(60, ge=20, le=500)
+    commission: float = Field(0.00015, ge=0, le=0.01)
+    stamp_tax: float = Field(0.0005, ge=0, le=0.01)
+    initial_cash: float = Field(1_000_000, ge=10000)
+    seed: int = Field(42, ge=0)
+
+
+class RlTrainRequest(BaseModel):
+    stock_code: str = Field("000001.SZ")
+    start_date: str = Field("2026-01-01")
+    end_date: str = Field("2026-12-31")
+    lookback: int = Field(5, ge=1, le=60)
+    norm_window: int = Field(60, ge=20, le=500)
+    episodes: int = Field(50, ge=10, le=500)
+    commission: float = Field(0.00015, ge=0, le=0.01)
+    stamp_tax: float = Field(0.0005, ge=0, le=0.01)
+    initial_cash: float = Field(1_000_000, ge=10000)
+    gamma: float = Field(0.99, gt=0, le=1)
+    lr: float = Field(1e-3, gt=0, le=1)
+    epsilon_start: float = Field(1.0, ge=0, le=1)
+    epsilon_end: float = Field(0.01, ge=0, le=1)
+    epsilon_decay: float = Field(0.995, gt=0, le=1)
+
+
+class RlBacktestRequest(BaseModel):
+    stock_code: str = Field("000001.SZ")
+    start_date: str = Field("2026-06-01")
+    end_date: str = Field("2026-12-31")
+    model_job_id: str = Field("", description="DQN 训练任务 job_id")
+    model_path: str = Field("", description="可选，直接指定模型路径")
+    lookback: int = Field(5, ge=1, le=60)
+    norm_window: int = Field(60, ge=20, le=500)
+    commission: float = Field(0.00015, ge=0, le=0.01)
+    stamp_tax: float = Field(0.0005, ge=0, le=0.01)
+    initial_cash: float = Field(1_000_000, ge=10000)
+
+
+class RlExecCompareRequest(BaseModel):
+    stock_code: str = Field("000001.SZ")
+    start_date: str = Field("2026-01-01")
+    end_date: str = Field("2026-12-31")
+    total_order: int = Field(100000, ge=1000, le=10_000_000)
+    num_steps: int = Field(48, ge=8, le=96)
+    eval_episodes: int = Field(30, ge=10, le=200)
+    ppo_timesteps: int = Field(8000, ge=2000, le=100000)
+    train_ppo: bool = True
+    impact_eta: float = Field(0.1, ge=0, le=2)
+    impact_gamma: float = Field(0.05, ge=0, le=2)
+
+
+class RlJobQueryRequest(BaseModel):
+    job_id: str = Field(..., min_length=8)
+
+
+class RlJobListRequest(BaseModel):
+    job_type: str = Field("", description="可选过滤")
+    limit: int = Field(30, ge=1, le=100)
+
+
+class RlModelListRequest(BaseModel):
+    stock_code: str = Field("", description="可选按股票过滤")
+
+
 def serialize_row(row: dict) -> dict:
     """将 Decimal/datetime 转为可 JSON 序列化类型。"""
     out = {}
