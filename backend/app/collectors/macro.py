@@ -36,6 +36,19 @@ def _find_col(columns, keywords):
     return None
 
 
+def _ak_call(*names: str):
+    """按候选名解析 AkShare 接口，兼容更名前后的函数。"""
+
+    def _call():
+        for name in names:
+            fn = getattr(ak, name, None)
+            if callable(fn):
+                return fn()
+        raise AttributeError(f"AkShare 接口不存在: {', '.join(names)}")
+
+    return _call
+
+
 def _fetch_simple(fn, value_keys, col_name: str) -> pd.DataFrame:
     try:
         df = fn()
@@ -57,11 +70,19 @@ def _fetch_simple(fn, value_keys, col_name: str) -> pd.DataFrame:
 
 def run_macro_crawl(start_date: str | None = None, end_date: str | None = None) -> dict:
     frames = [
-        _fetch_simple(ak.macro_china_cpi, ["全国-同比增长", "同比增长", "同比"], "cpi_yoy"),
-        _fetch_simple(ak.macro_china_ppi, ["当月同比增长", "同比增长", "同比"], "ppi_yoy"),
-        _fetch_simple(ak.macro_china_pmi, ["制造业-指标", "制造业", "PMI"], "pmi"),
-        _fetch_simple(ak.macro_china_supply_of_money, ["M2）同比增长", "M2)同比", "M2同比"], "m2_yoy"),
-        _fetch_simple(ak.macro_china_lpr, ["1年", "LPR"], "lpr_1y"),
+        _fetch_simple(_ak_call("macro_china_cpi"), ["全国-同比增长", "同比增长", "同比"], "cpi_yoy"),
+        _fetch_simple(_ak_call("macro_china_ppi"), ["当月同比增长", "同比增长", "同比"], "ppi_yoy"),
+        _fetch_simple(_ak_call("macro_china_pmi"), ["制造业-指标", "制造业", "PMI"], "pmi"),
+        _fetch_simple(
+            _ak_call("macro_china_money_supply_sina", "macro_china_supply_of_money"),
+            ["货币和准货币（广义货币M2）同比增长", "广义货币M2）同比增长", "M2）同比增长", "M2)同比", "M2同比"],
+            "m2_yoy",
+        ),
+        _fetch_simple(
+            _ak_call("macro_china_lpr", "interest_rate_lpr_em"),
+            ["1年期LPR", "1年", "LPR"],
+            "lpr_1y",
+        ),
     ]
 
     valid = [f for f in frames if f is not None and len(f) > 0]
@@ -99,7 +120,7 @@ def run_macro_crawl(start_date: str | None = None, end_date: str | None = None) 
     # 国债收益率
     rate_rows = 0
     try:
-        bond = ak.bond_zh_us_rate()
+        bond = _ak_call("bond_zh_us_rate", "bond_zh_us_yield_em")()
         if bond is not None and len(bond) > 0:
             date_col = bond.columns[0]
             cn_col = _find_col(bond.columns, ["中国国债收益率10年", "中国"])
