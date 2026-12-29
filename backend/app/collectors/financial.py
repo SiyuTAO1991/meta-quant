@@ -22,11 +22,18 @@ INSERT_SQL = """
      operating_cashflow, total_assets, total_equity, data_source)
     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     ON DUPLICATE KEY UPDATE
-    revenue=VALUES(revenue), net_profit=VALUES(net_profit), eps=VALUES(eps),
-    roe=VALUES(roe), roa=VALUES(roa), gross_margin=VALUES(gross_margin),
-    net_margin=VALUES(net_margin), debt_ratio=VALUES(debt_ratio),
-    current_ratio=VALUES(current_ratio), operating_cashflow=VALUES(operating_cashflow),
-    total_assets=VALUES(total_assets), total_equity=VALUES(total_equity)
+    revenue=COALESCE(VALUES(revenue), revenue),
+    net_profit=COALESCE(VALUES(net_profit), net_profit),
+    eps=COALESCE(VALUES(eps), eps),
+    roe=COALESCE(VALUES(roe), roe),
+    roa=COALESCE(VALUES(roa), roa),
+    gross_margin=COALESCE(VALUES(gross_margin), gross_margin),
+    net_margin=COALESCE(VALUES(net_margin), net_margin),
+    debt_ratio=COALESCE(VALUES(debt_ratio), debt_ratio),
+    current_ratio=COALESCE(VALUES(current_ratio), current_ratio),
+    operating_cashflow=COALESCE(VALUES(operating_cashflow), operating_cashflow),
+    total_assets=COALESCE(VALUES(total_assets), total_assets),
+    total_equity=COALESCE(VALUES(total_equity), total_equity)
 """
 
 REPORT_PERIODS = {

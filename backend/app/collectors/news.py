@@ -5,9 +5,11 @@ from __future__ import annotations
 import akshare as ak
 from loguru import logger
 
+from datetime import datetime
+
 from app.config import get_settings
 from app.database import execute_query, execute_update
-from app.utils import parse_datetime
+from app.utils import normalize_date, parse_datetime
 
 POSITIVE_WORDS = ["涨停", "大涨", "利好", "增长", "突破", "新高", "预增", "增持", "盈利", "超预期"]
 NEGATIVE_WORDS = ["跌停", "大跌", "利空", "下降", "跌破", "新低", "预减", "减持", "亏损", "违规", "处罚"]
@@ -37,7 +39,11 @@ def run_news_crawl(
     codes = stock_codes or settings.default_stocks
     existing = {r["title"] for r in execute_query("SELECT title FROM trade_stock_news")}
     saved = 0
-    for code in codes:
+    start = normalize_date(start_date or "", as_dash=True) if start_date else ""
+    end = normalize_date(end_date or "", as_dash=True) if end_date else ""
+    start_dt = datetime.strptime(start, "%Y-%m-%d") if start and len(start) == 10 else None
+    end_dt = datetime.strptime(end + " 23:59:59", "%Y-%m-%d %H:%M:%S") if end and len(end) == 10 else None
+    for i, code in enumerate(codes, 1):
         symbol = code.split(".")[0]
         try:
             df = ak.stock_news_em(symbol=symbol)
@@ -53,6 +59,10 @@ def run_news_crawl(
             content = str(row.get("新闻内容", "") or "")[:2000]
             url = str(row.get("新闻链接", "") or "")
             pub = parse_datetime(row.get("发布时间"))
+            if start_dt and (pub is None or pub < start_dt):
+                continue
+            if end_dt and pub is not None and pub > end_dt:
+                continue
             source = str(row.get("文章来源", "") or "eastmoney")
             execute_update(
                 """
@@ -64,6 +74,8 @@ def run_news_crawl(
             )
             existing.add(title)
             saved += 1
+        if i % 200 == 0 or i == len(codes):
+            logger.info(f"news progress {i}/{len(codes)} saved={saved}")
     return {
         "rows": saved,
         "message": f"range={start_date or '-'}~{end_date or '-'}, saved={saved}",

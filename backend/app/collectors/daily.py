@@ -238,6 +238,49 @@ def _run_daily_by_stock(codes: list[str], start_date: str | None, end: str) -> d
     }
 
 
+# 量化助手默认查询的常用指数，与个股共用 trade_stock_daily
+INDEX_CODES = ("000001.SH", "000300.SH", "399001.SZ", "399006.SZ")
+
+
+def run_index_crawl(
+    start_date: str | None = None,
+    end_date: str | None = None,
+    index_codes: list[str] | tuple[str, ...] | None = None,
+) -> dict:
+    """采集指数日线并写入 trade_stock_daily。指数不做前复权。"""
+    codes = list(index_codes or INDEX_CODES)
+    end = (end_date or date.today().strftime("%Y%m%d")).replace("-", "")
+    start = (start_date or "20250101").replace("-", "")
+    pro = _get_pro()
+    total_fetched = 0
+    total_affected = 0
+    failed: list[str] = []
+
+    for code in codes:
+        try:
+            df = pro.index_daily(ts_code=code, start_date=start, end_date=end)
+            if df is None or len(df) == 0:
+                logger.warning(f"index crawl {code} empty")
+                continue
+            rows = _df_to_rows(df, code_col="ts_code")
+            rows = [(code, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]) for r in rows]
+            total_fetched += len(rows)
+            total_affected += execute_many(INSERT_SQL, rows)
+            logger.info(f"index crawl {code}: fetched={len(rows)}")
+        except Exception as e:
+            logger.error(f"index crawl {code} failed: {e}")
+            failed.append(code)
+
+    return {
+        "rows": total_affected,
+        "message": (
+            f"range={start}~{end}, indexes={len(codes)}, "
+            f"fetched={total_fetched}, affected={total_affected}, failed={len(failed)}"
+        ),
+        "failed": failed,
+    }
+
+
 def run_daily_crawl(
     stock_codes: list[str] | None = None,
     start_date: str | None = None,
@@ -254,6 +297,11 @@ def run_daily_crawl(
     if market or (start and len(codes) >= _MARKET_MODE_THRESHOLD):
         if not start:
             start = "20250101"
-        return _run_daily_market(start, end)
+        result = _run_daily_market(start, end)
+        index_result = run_index_crawl(start_date=start, end_date=end)
+        result["rows"] = int(result.get("rows", 0)) + int(index_result.get("rows", 0))
+        result["message"] = f"{result.get('message', '')}; index {index_result.get('message', '')}"
+        result["failed"] = list(result.get("failed") or []) + list(index_result.get("failed") or [])
+        return result
 
     return _run_daily_by_stock(codes, start_date, end)

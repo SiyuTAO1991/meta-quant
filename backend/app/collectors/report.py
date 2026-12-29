@@ -11,23 +11,29 @@ from app.config import get_settings
 from app.database import execute_update
 
 
-def _to_float(value) -> float | None:
-    if value is None:
+def _safe_float(val):
+    if val is None:
         return None
-    text = str(value).strip().replace(",", "")
-    if not text or text in {"-", "--", "None", "nan", "NaN", "null"}:
+    text = str(val).strip().replace(",", "")
+    if text in ("", "-", "--", "None", "nan", "NaN", "null"):
         return None
     try:
-        return float(text)
+        num = float(text)
     except (TypeError, ValueError):
         return None
+    return num if num == num else None
 
 
-def _to_int(value, default: int = 0) -> int:
-    number = _to_float(value)
-    if number is None:
-        return default
-    return int(number)
+def _safe_int(val) -> int:
+    num = _safe_float(val)
+    return int(num) if num is not None else 0
+
+
+def _col(df, *names):
+    for name in names:
+        if name in df.columns:
+            return name
+    return None
 
 
 def run_report_crawl(
@@ -38,34 +44,40 @@ def run_report_crawl(
     settings = get_settings()
     codes = stock_codes or settings.default_stocks
     saved = 0
+    skipped = 0
+    failed = 0
     today = datetime.now().strftime("%Y-%m-%d")
 
-    for code in codes:
+    for i, code in enumerate(codes, 1):
         symbol = code.split(".")[0]
         try:
             df = ak.stock_profit_forecast_ths(symbol=symbol, indicator="预测年报每股收益")
         except Exception as e:
+            failed += 1
             logger.warning(f"report crawl {code}: {e}")
             continue
         if df is None or len(df) == 0:
+            skipped += 1
             continue
+
+        year_col = _col(df, "year", "年度")
+        count_col = _col(df, "analyst_count", "预测机构数")
+        mean_col = _col(df, "mean_val", "均值")
+        if not mean_col:
+            skipped += 1
+            continue
+
+        work = df.copy()
+        if year_col:
+            work["_year"] = work[year_col].astype(str)
+            work = work.sort_values("_year")
+        eps_current = _safe_float(work.iloc[0][mean_col])
+        eps_next = _safe_float(work.iloc[1][mean_col]) if len(work) > 1 else None
+        if eps_current is None and eps_next is None:
+            skipped += 1
+            continue
+        analyst_count = _safe_int(work.iloc[0][count_col]) if count_col else 0
         try:
-            df.columns = ["year", "analyst_count", "min_val", "mean_val", "max_val", "industry_avg"]
-        except Exception:
-            pass
-        try:
-            mean_col = "mean_val" if "mean_val" in df.columns else ("均值" if "均值" in df.columns else None)
-            count_col = (
-                "analyst_count"
-                if "analyst_count" in df.columns
-                else ("预测机构数" if "预测机构数" in df.columns else None)
-            )
-            eps_current = _to_float(df.iloc[0][mean_col]) if mean_col else None
-            eps_next = _to_float(df.iloc[1][mean_col]) if mean_col and len(df) > 1 else None
-            if eps_current is None and eps_next is None:
-                logger.info(f"report crawl {code}: empty consensus, skip")
-                continue
-            analyst_count = _to_int(df.iloc[0][count_col] if count_col else 0)
             execute_update(
                 """
                 INSERT INTO trade_report_consensus
@@ -73,15 +85,23 @@ def run_report_crawl(
                 VALUES (%s, %s, %s, %s, %s, 'ths_consensus')
                 ON DUPLICATE KEY UPDATE
                 eps_forecast_current=VALUES(eps_forecast_current),
-                eps_forecast_next=VALUES(eps_forecast_next)
+                eps_forecast_next=VALUES(eps_forecast_next),
+                broker=VALUES(broker)
                 """,
                 (code, f"一致预期({analyst_count}家)", today, eps_current, eps_next),
             )
             saved += 1
         except Exception as e:
-            logger.warning(f"report crawl {code}: {e}")
-            continue
+            failed += 1
+            logger.warning(f"report save {code}: {e}")
+        if i % 200 == 0 or i == len(codes):
+            logger.info(
+                f"report progress {i}/{len(codes)} saved={saved} skipped={skipped} failed={failed}"
+            )
     return {
         "rows": saved,
-        "message": f"range={start_date or '-'}~{end_date or '-'}, saved={saved}",
+        "message": (
+            f"range={start_date or '-'}~{end_date or '-'}, "
+            f"saved={saved}, skipped={skipped}, failed={failed}"
+        ),
     }
